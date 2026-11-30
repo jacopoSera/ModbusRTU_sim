@@ -1,2 +1,3 @@
 build/
-mb_driver
+mb_master_driver
+mb_slave_simulator
