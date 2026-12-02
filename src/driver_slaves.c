@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Jacopo Serafin
 #define _DEFAULT_SOURCE
 
 #include <stdio.h>
