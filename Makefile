@@ -1,33 +1,52 @@
 BUILD_DIR=build
-OUT_DIR=output
-SRC_DIR=src
+SRC_DIR_MASTER=src/master
+SRC_DIR_SLAVES=src/slaves
 CC=gcc
 CC_FLAGS=-std=c17 -Wall -Wextra -Wconversion
 CC_LIB_FLAGS=$(shell pkg-config --cflags libmodbus) # For libmodbus
 LD_LIB_FLAGS=$(shell pkg-config --libs libmodbus) # For libmodbus
 
+TARGET_MASTER=mb_master_driver
+TARGET_SLAVES=mb_slave_simulator
 
-all: mb_master_driver mb_slave_simulator
+
+MASTER_OBJS := $(BUILD_DIR)/driver_master.o $(BUILD_DIR)/master_shell.o $(BUILD_DIR)/func_master.o
+SLAVE_OBJS  := $(BUILD_DIR)/driver_slaves.o $(BUILD_DIR)/slave_registers_def.o
+
+###############################################################################
+
+
+all: $(TARGET_MASTER) $(TARGET_SLAVES)
 	
+# Target link
+$(TARGET_SLAVES): $(BUILD_DIR)/driver_slaves.o build
+	$(CC) $(CC_FLAGS) $(CC_LIB_FLAGS) -g $(SLAVE_OBJS) $(LD_LIB_FLAGS) -o $@
 
-mb_slave_simulator: $(BUILD_DIR)/driver_slaves.o build
-	$(CC) $(CC_FLAGS) $(CC_LIB_FLAGS) -g $(BUILD_DIR)/*.o $(LD_LIB_FLAGS) -o $@
+$(TARGET_MASTER): $(BUILD_DIR)/driver_master.o build
+	$(CC) $(CC_FLAGS) $(CC_LIB_FLAGS) -g $(MASTER_OBJS) $(LD_LIB_FLAGS) -o $@
 
-mb_master_driver: $(BUILD_DIR)/driver_master.o build
-	$(CC) $(CC_FLAGS) $(CC_LIB_FLAGS) -g $(BUILD_DIR)/*.o $(LD_LIB_FLAGS) -o $@
 
-$(BUILD_DIR)/driver_master.o: $(SRC_DIR)/driver_master.c $(BUILD_DIR)/master_shell.o build
-	$(CC) $(CC_FLAGS) $(CC_LIB_FLAGS) -c $(SRC_DIR)/driver_master.c -o $@
+# Master compile
+$(BUILD_DIR)/driver_master.o: $(SRC_DIR_MASTER)/driver_master.c $(BUILD_DIR)/master_shell.o $(BUILD_DIR)/func_master.o build
+	$(CC) $(CC_FLAGS) $(CC_LIB_FLAGS) -c $(SRC_DIR_MASTER)/driver_master.c -o $@
 
-$(BUILD_DIR)/master_shell.o: $(SRC_DIR)/master_shell.c $(SRC_DIR)/master_shell.h build
-	$(CC) $(CC_FLAGS) -c $(SRC_DIR)/master_shell.c -o $@
+$(BUILD_DIR)/master_shell.o: $(SRC_DIR_MASTER)/master_shell.c $(SRC_DIR_MASTER)/master_shell.h build
+	$(CC) $(CC_FLAGS) -c $(SRC_DIR_MASTER)/master_shell.c -o $@
 
-$(BUILD_DIR)/driver_slaves.o: $(SRC_DIR)/driver_slaves.c build
-	$(CC) $(CC_FLAGS) $(CC_LIB_FLAGS) -c $(SRC_DIR)/driver_slaves.c -o $@
+$(BUILD_DIR)/func_master.o: $(SRC_DIR_MASTER)/func_master.c $(SRC_DIR_MASTER)/func_master.h build
+	$(CC) $(CC_FLAGS) -c $(SRC_DIR_MASTER)/func_master.c -o $@
+
+
+# Slaves compile
+$(BUILD_DIR)/driver_slaves.o: $(SRC_DIR_SLAVES)/driver_slaves.c $(BUILD_DIR)/slave_registers_def.o build
+	$(CC) $(CC_FLAGS) $(CC_LIB_FLAGS) -c $(SRC_DIR_SLAVES)/driver_slaves.c -o $@
+
+$(BUILD_DIR)/slave_registers_def.o: $(SRC_DIR_SLAVES)/slave_registers_def.c build
+	$(CC) $(CC_FLAGS) $(CC_LIB_FLAGS) -c $(SRC_DIR_SLAVES)/slave_registers_def.c -o $@
 
 
 build:
 	mkdir -p $(BUILD_DIR)
 
 clean:
-	rm -f $(BUILD_DIR)/*.o
+	rm -f $(BUILD_DIR)/*.o $(TARGET_MASTER) $(TARGET_SLAVES)

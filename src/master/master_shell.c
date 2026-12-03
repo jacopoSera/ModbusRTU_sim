@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Jacopo Serafin
 #include "master_shell.h"
+#include "func_master.h"
+#include "modbus/modbus-rtu.h"
 #include <stdint.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -42,13 +44,13 @@ shell_cmd_manager_t shell_manager = {0};
 // -------------------- commands list ----------------------- //
 shell_cmd_t r_hold = {
     .cmd_name = "r_hold",
-    .description = "",
+    .description = "Read one holding register",
     .f_ptr = shell_read_holding
 };
 
 shell_cmd_t w_hold = {
     .cmd_name = "w_hold",
-    .description = "",
+    .description = "Write one holding register",
     .f_ptr = shell_write_holding
 };
 
@@ -126,13 +128,19 @@ static int shell_show_help(void)
 
 static int shell_read_holding(void)
 {
-    printf("Hello, it's read holding\n");
+    int ret = master_read_holding(10, 1);
+    if(ret != 0)
+    {
+        fprintf(stderr, "master_read_holding failed\n");
+        return -1;
+    }
+
     return 0;
 }
 
 static int shell_write_holding(void)
 {
-    printf("Hello, it's write holding\n");
+    printf("TODO\n");
     return 0;
 }
 
