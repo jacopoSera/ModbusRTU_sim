@@ -5,17 +5,29 @@
 #include <stdio.h>
 #include <stdbool.h>
 #include <unistd.h>
+#include <signal.h>
+#include <stdlib.h>
 #include "master_shell.h"
 #include "func_master.h"
 
 
 
-
+void sigint_handler(int signal);
 
 
 int main(void)
 {
     bool exit_cmd = false;
+
+
+    // Process Setup
+    struct sigaction act = {0};
+
+    act.sa_handler = &sigint_handler;
+
+    sigaction(SIGINT, &act, NULL);
+    // --------------------------------------- //
+
 
     if(InitShellCommands() != 0)
     {
@@ -45,7 +57,15 @@ int main(void)
 
 
 
-
+void sigint_handler(int signal)
+{
+    if (signal == SIGINT)
+    {
+        printf("\nIntercepted SIGINT!\n");
+        Cleanup();
+        exit(0);
+    }  
+}
 
 
 

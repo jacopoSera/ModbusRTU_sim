@@ -3,32 +3,51 @@
 #define _DEFAULT_SOURCE
 
 #include <stdio.h>
-#include <errno.h>
+#include <errno.h>  // TODO: Implement errno
 #include <unistd.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdlib.h>
+#include <pthread.h>
+#include <stdatomic.h>
 #include "modbus/modbus-rtu.h"
 #include "slave_registers_def.h"
+#include "slave_thread_defs.h"
+#include "../com.h"
 
-#define SLAVE_NUM   1 //4
+
+#define SLAVE_NUM   1
 
 
-
+// FIXME: N-contexts for N-slaves !!!
 
 void sigint_handler(int signal);
-
-
+void slave_thread_handler_0(slave_thread_param_t* ctx);
+//void slave_thread_handler_1(slave_thread_param_t* ctx);
 
 
 bool clean_exit_flag = false;
-modbus_t* slave_context[SLAVE_NUM] = {0};
-modbus_mapping_t* slave_map = {0};
+mb_param_t conn_param = {
+    .baudrate = 9600,
+    .data_bit = 8,
+    .stop_bit = 1,
+    .parity = 'N',
+    .device_port = "/dev/pts/6"
+};
+
+
+pthread_t slave_pool[SLAVE_NUM] = {0};
+p_func_handler func[SLAVE_NUM] = {
+    slave_thread_handler_0,
+    //slave_thread_handler_1
+};
+
+atomic_bool termination_request = false;
 
 
 int main(void)
 {
-    int ret = -1;
+    bool cleanup_flag = false;
 
     // Process Setup
     struct sigaction act = {0};
@@ -38,85 +57,73 @@ int main(void)
     sigaction(SIGINT, &act, NULL);
     // --------------------------------------- //
 
-    for(uint8_t i=0; i<SLAVE_NUM; i++)
-    {
-        ret = InitModbusSlaveNode(&slave_context[i]);
-        if(ret != 0)
-        {
-            fprintf(stderr, "Failed to initialized Modbus context for slave %d : %s\n", 
-                            i, modbus_strerror(errno));
 
-            Cleanup(slave_context, SLAVE_NUM);
-            return -1;
-        }
+    slave_thread_param_t slave_param = {0};
+    pthread_mutex_init(&slave_param.mtx, NULL);
+    pthread_cond_init(&slave_param.cond_var, NULL);
+    slave_param.start_req = false;
 
-        ret = modbus_set_slave(slave_context[i], 10+i);
-        if(ret != 0)
-        {
-            fprintf(stderr, "Failed to set address for slave %d : %s\n", 
-                            i, modbus_strerror(errno));
-            
-            Cleanup(slave_context, SLAVE_NUM);
-            return -1;
-        }
 
-        printf("Slave %d (address: %d) correctly initialized\n", i, 10+i);
-    }
-
-    ret = InitModbusMapping(&slave_map, BITS_MAX, INPUT_BITS_MAX, HOLDING_REGISTERS_MAX, INPUT_REGISTERS_MAX);
+    int ret = InitModbusSlaveNode(&slave_param.mb_ctx, &conn_param);
     if(ret != 0)
     {
-        modbus_free(slave_context[0]);
-        modbus_mapping_free(slave_map);
-
+        fprintf(stderr, "Intialization failed\n");
+        modbus_free(slave_param.mb_ctx);
         return -1;
     }
 
-    printf("Mapping for slave 0 correctly initialized\n\n");
-
-    uint8_t req[MODBUS_MAX_ADU_LENGTH] = {0};
-    
-
-    do
+    // Modbus context must be initialized
+    for(uint8_t i=0; i<SLAVE_NUM; i++)
     {
-        // Poll for request
-        ret = modbus_receive(slave_context[0], req);
-        if(ret == -1)
+        ret = pthread_create(&slave_pool[i], NULL, (void*)func[i], (void*)&slave_param);
+        if(ret != 0)
         {
-            fprintf(stderr, "%s\n", modbus_strerror(errno));
-        }
-        else if(ret == 0)
+            fprintf(stderr, "pthread_create %d failed\n", i);
+            cleanup_flag = true;
+        } 
+    }
+    if(cleanup_flag == true)
+    {
+        modbus_free(slave_param.mb_ctx);
+        return -1;
+    }
+
+    modbus_set_debug(slave_param.mb_ctx, 0);
+
+    // Start all waiting threads
+    pthread_mutex_lock(&slave_param.mtx);
+    slave_param.start_req = true;
+    pthread_cond_broadcast(&slave_param.cond_var);
+    pthread_mutex_unlock(&slave_param.mtx);
+    printf("Main_Thread: Sent start\n");
+
+    while(1)
+    {
+        if(clean_exit_flag == true) // maybe protected with mutex
         {
-            printf("Request received but lenght is zero\n");
+            // Notify termination
+            atomic_store_explicit(&termination_request, true, memory_order_release);
+
+            // Wait for termination
+            for(uint8_t i=0; i<SLAVE_NUM; i++)
+            {
+                pthread_join(slave_pool[i], NULL);
+            }
+
+            // Cleanup
+            pthread_mutex_destroy(&slave_param.mtx);
+            pthread_cond_destroy(&slave_param.cond_var);
+            modbus_free(slave_param.mb_ctx);
+
+            break;
         }
         else
         {
-            printf("Request received. Lenght is %d\n", ret);
-            printf("%02X %02X %02X%02X %02X%02X %02X%02X\n", 
-                    req[0], req[1], req[2], req[3], req[4], req[5], req[6], req[7]);
+            usleep(10000);  //10ms
         }
+    }
 
-        // Compute a value (assuming read req)
-        slave_map->tab_bits[1] = 1;
-        slave_map->tab_input_bits[1] = 1;
-        slave_map->tab_input_registers[1] = 20;
-        slave_map->tab_registers[1] = 30;
-
-        // Reply
-        ret = modbus_reply(slave_context[0], req, ret, slave_map);
-        if(ret == -1)
-        {
-            fprintf(stderr, "%s\n", modbus_strerror(errno));
-        }
-        else
-        {
-            printf("Response sent. Lenght is %d\n", ret);
-        }
-
-    } while(clean_exit_flag == false);  // If loop blocks, cannot exit.
-
-    Cleanup(slave_context, SLAVE_NUM);
-
+    printf("\nExit request received\n");
     return 0;
 }
 
@@ -126,9 +133,94 @@ void sigint_handler(int signal)
 {
     if (signal == SIGINT)
     {
-        printf("\nIntercepted SIGINT!\n");
         clean_exit_flag = true;
-        Cleanup(slave_context, SLAVE_NUM);
-        exit(0);
     }  
+}
+
+
+
+// TODO: Handle retvals
+void slave_thread_handler_0(slave_thread_param_t* ctx)
+{
+    const char* TAG = "Slave_Thread_0";
+    uint8_t slave_address = 10;
+    int ret = -1;
+    uint8_t req[MODBUS_MAX_ADU_LENGTH] = {0};   // Receive buffer
+    modbus_mapping_t* slave_map = {0};
+
+    if(ctx == NULL)
+    {
+        fprintf(stderr, "%s: invalid args\n", TAG);
+        pthread_exit(0);
+    }
+        
+    
+    // Wait for sync from main thread
+    pthread_mutex_lock(&ctx->mtx);
+    while(ctx->start_req == false)
+        pthread_cond_wait(&ctx->cond_var, &ctx->mtx);
+    pthread_mutex_unlock(&ctx->mtx);
+
+    printf("%s: Receive start from main\n", TAG);
+
+
+    // Set address for this slave
+    ret = modbus_set_slave(ctx->mb_ctx, slave_address);
+    if(ret != 0)
+    {
+        fprintf(stderr, "%s: Failed to set address, %s\n", 
+                        TAG, modbus_strerror(errno));
+        
+        pthread_exit(0);
+    }
+
+    printf("%s: Intialized address %d\n", TAG, slave_address);
+
+
+    // Init modbus map for this thread (device)
+
+    // Zero is a valid return value
+    uint16_t bits_num = GetBitsArrayLenght();
+    uint16_t input_bits_num = GetInputBitsArrayLenght();
+    uint16_t registers_num = GetRegistersArrayLenght();
+    uint16_t input_registers_num = GetInputRegistersArrayLenght();
+
+    ret = InitModbusMapping(&slave_map, 
+                                bits_num, 
+                                input_bits_num, 
+                                registers_num, 
+                                input_registers_num);
+    if(ret != 0)
+    {
+        modbus_mapping_free(slave_map);
+        pthread_exit(0);
+    }
+
+    
+    // check termination request
+    while(!atomic_load_explicit(&termination_request, memory_order_acquire))    
+    {
+        int req_length = SlavePollReceive(ctx->mb_ctx, req);
+
+        if(req_length > 0)
+        {
+            // Reply
+            ret = modbus_reply(ctx->mb_ctx, req, req_length, slave_map);
+            if(ret == -1)
+            {
+                fprintf(stderr, "%s\n", modbus_strerror(errno));
+            }
+            else
+            {
+                printf("Response sent. Lenght is %d\n", ret);
+            }
+        }
+        
+        usleep(1000);  //1ms
+    }
+
+    // ctx is freed from main thread.
+    // Here only cleanup from memory allocated from this thread.
+
+    pthread_exit(0);
 }

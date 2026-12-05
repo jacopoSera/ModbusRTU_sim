@@ -18,9 +18,10 @@ static mb_param_t param = {
     .parity = 'N',
     .data_bit = 8,
     .stop_bit = 1,
-    .device_port = "/dev/pts/6"  // Altra end a /dev/pts/7
+    .device_port = "/dev/pts/9"
 };
 
+// Index is requested register (addr_base + nb)
 static uint16_t tab_reg[REG_READ_MAX] = {0};
 
 
@@ -29,6 +30,9 @@ static uint16_t tab_reg[REG_READ_MAX] = {0};
 
 int master_read_holding(int slave_addr, int reg)
 {
+    if(reg == 0)
+        return -1;
+
     if(modbus_set_slave(mb_master_context, slave_addr) != 0)
     {
         fprintf(stderr, "Set slave failed: %s\n", modbus_strerror(errno));
@@ -45,8 +49,7 @@ int master_read_holding(int slave_addr, int reg)
         return -1;
     }
 
-    // FIXME: Data red is 0.
-    printf("Slave: %u - register: %02X - data: %02X%02X\n", slave_addr, reg, tab_reg[4], tab_reg[5]);
+    printf("Slave: %u - register: %02X - data: %04X\n", slave_addr, reg, tab_reg[reg-1]);
 
     return 0;
 }
