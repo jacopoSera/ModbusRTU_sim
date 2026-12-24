@@ -2,7 +2,7 @@ BUILD_DIR=build
 SRC_DIR_MASTER=src/master
 SRC_DIR_SLAVES=src/slaves
 CC=gcc
-CC_FLAGS=-std=c17 -Wall -Wextra -Wconversion
+CC_FLAGS=-std=gnu17 -Wall -Wextra -Wconversion
 CC_LIB_FLAGS=$(shell pkg-config --cflags libmodbus) # For libmodbus
 LD_LIB_FLAGS=$(shell pkg-config --libs libmodbus) # For libmodbus
 
@@ -11,7 +11,7 @@ TARGET_SLAVES=mb_slave_simulator
 
 
 MASTER_OBJS := $(BUILD_DIR)/driver_master.o $(BUILD_DIR)/master_shell.o $(BUILD_DIR)/func_master.o
-SLAVE_OBJS  := $(BUILD_DIR)/driver_slaves.o $(BUILD_DIR)/slave_registers_def.o
+SLAVE_OBJS  := $(BUILD_DIR)/driver_slaves.o $(BUILD_DIR)/slave_registers_def.o $(BUILD_DIR)/parse_config.o
 
 ###############################################################################
 
@@ -38,11 +38,14 @@ $(BUILD_DIR)/func_master.o: $(SRC_DIR_MASTER)/func_master.c $(SRC_DIR_MASTER)/fu
 
 
 # Slaves compile
-$(BUILD_DIR)/driver_slaves.o: $(SRC_DIR_SLAVES)/driver_slaves.c $(BUILD_DIR)/slave_registers_def.o build
+$(BUILD_DIR)/driver_slaves.o: $(SRC_DIR_SLAVES)/driver_slaves.c $(BUILD_DIR)/slave_registers_def.o $(BUILD_DIR)/parse_config.o build
 	$(CC) $(CC_FLAGS) $(CC_LIB_FLAGS) -c $(SRC_DIR_SLAVES)/driver_slaves.c -o $@
 
 $(BUILD_DIR)/slave_registers_def.o: $(SRC_DIR_SLAVES)/slave_registers_def.c build
 	$(CC) $(CC_FLAGS) $(CC_LIB_FLAGS) -c $(SRC_DIR_SLAVES)/slave_registers_def.c -o $@
+
+$(BUILD_DIR)/parse_config.o: $(SRC_DIR_SLAVES)/parse_config.c build
+	$(CC) $(CC_FLAGS) $(CC_LIB_FLAGS) -c $(SRC_DIR_SLAVES)/parse_config.c -o $@
 
 
 build:

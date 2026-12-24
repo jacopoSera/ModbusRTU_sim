@@ -14,10 +14,11 @@
 #include "slave_registers_def.h"
 #include "slave_thread_defs.h"
 #include "../com.h"
+#include "parse_config.h"
 
 
-#define SLAVE_NUM   1
-
+#define SLAVE_NUM       1
+#define PATH_MAX_DIM    32
 
 // FIXME: N-contexts for N-slaves !!!
 
@@ -45,9 +46,10 @@ p_func_handler func[SLAVE_NUM] = {
 atomic_bool termination_request = false;
 
 
-int main(void)
+int main(int argc, char* argv[])
 {
     bool cleanup_flag = false;
+    int ret = -1;
 
     // Process Setup
     struct sigaction act = {0};
@@ -57,11 +59,34 @@ int main(void)
     sigaction(SIGINT, &act, NULL);
     // --------------------------------------- //
 
+    /**
+     * Parse cmd args:
+     * path to yml files must be provided.
+     * n tasks will be created based on number of
+     * files found in directory 
+     * (n<=N, otherwise only N tasks will be created)
+     */
+    char path_str[PATH_MAX_DIM] = {0};
+    ret = ParseArgs(argc, argv, path_str, PATH_MAX_DIM);
+    if(ret != 0)
+    {
+        return -1;
+    }
+    // TODO: ...
+    
 
+#if 0
     slave_thread_param_t slave_param = {0};
     pthread_mutex_init(&slave_param.mtx, NULL);
     pthread_cond_init(&slave_param.cond_var, NULL);
     slave_param.start_req = false;
+
+    /**
+     * Parse input files in order:
+     * task 0 <-> file 0 (first read)
+     * Every task receives a ptr to parsed config
+     */
+    // TODO: ...
 
 
     int ret = InitModbusSlaveNode(&slave_param.mb_ctx, &conn_param);
@@ -122,6 +147,7 @@ int main(void)
             usleep(10000);  //10ms
         }
     }
+#endif
 
     printf("\nExit request received\n");
     return 0;
