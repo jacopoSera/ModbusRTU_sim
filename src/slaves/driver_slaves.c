@@ -18,7 +18,7 @@
 
 
 #define SLAVE_NUM       1
-#define PATH_MAX_DIM    32
+
 
 // FIXME: N-contexts for N-slaves !!!
 
@@ -33,7 +33,7 @@ mb_param_t conn_param = {
     .data_bit = 8,
     .stop_bit = 1,
     .parity = 'N',
-    .device_port = "/dev/pts/6"
+    .device_port = "/dev/pts/9"
 };
 
 
@@ -44,6 +44,9 @@ p_func_handler func[SLAVE_NUM] = {
 };
 
 atomic_bool termination_request = false;
+
+// libcyaml will allocate those
+mb_map_info_t* mb_device_info[SLAVE_NUM] = {0};
 
 
 int main(int argc, char* argv[])
@@ -72,34 +75,33 @@ int main(int argc, char* argv[])
     {
         return -1;
     }
-    // TODO: ...
+    
+    ret = ParseConfigFiles(path_str, SLAVE_NUM, &mb_device_info[0]);
+    if(ret != 0)
+    {
+        return -1;
+    }
     
 
-#if 0
     slave_thread_param_t slave_param = {0};
     pthread_mutex_init(&slave_param.mtx, NULL);
     pthread_cond_init(&slave_param.cond_var, NULL);
     slave_param.start_req = false;
+    
 
-    /**
-     * Parse input files in order:
-     * task 0 <-> file 0 (first read)
-     * Every task receives a ptr to parsed config
-     */
-    // TODO: ...
-
-
-    int ret = InitModbusSlaveNode(&slave_param.mb_ctx, &conn_param);
+    ret = InitModbusSlaveNode(&slave_param.mb_ctx, &conn_param);
     if(ret != 0)
     {
         fprintf(stderr, "Intialization failed\n");
         modbus_free(slave_param.mb_ctx);
         return -1;
     }
-
+    
     // Modbus context must be initialized
     for(uint8_t i=0; i<SLAVE_NUM; i++)
     {
+        slave_param.mb_config = mb_device_info[i];  // Provide correct ptr to the thread.
+
         ret = pthread_create(&slave_pool[i], NULL, (void*)func[i], (void*)&slave_param);
         if(ret != 0)
         {
@@ -147,7 +149,7 @@ int main(int argc, char* argv[])
             usleep(10000);  //10ms
         }
     }
-#endif
+
 
     printf("\nExit request received\n");
     return 0;
@@ -166,10 +168,10 @@ void sigint_handler(int signal)
 
 
 // TODO: Handle retvals
+// TODO: Implement support for new reg structs
 void slave_thread_handler_0(slave_thread_param_t* ctx)
 {
     const char* TAG = "Slave_Thread_0";
-    uint8_t slave_address = 10;
     int ret = -1;
     uint8_t req[MODBUS_MAX_ADU_LENGTH] = {0};   // Receive buffer
     modbus_mapping_t* slave_map = {0};
@@ -189,9 +191,9 @@ void slave_thread_handler_0(slave_thread_param_t* ctx)
 
     printf("%s: Receive start from main\n", TAG);
 
-
+    //PrintMbMapInfo(ctx->mb_config);
     // Set address for this slave
-    ret = modbus_set_slave(ctx->mb_ctx, slave_address);
+    ret = modbus_set_slave(ctx->mb_ctx, ctx->mb_config->dev_addr);
     if(ret != 0)
     {
         fprintf(stderr, "%s: Failed to set address, %s\n", 
@@ -200,22 +202,11 @@ void slave_thread_handler_0(slave_thread_param_t* ctx)
         pthread_exit(0);
     }
 
-    printf("%s: Intialized address %d\n", TAG, slave_address);
+    printf("%s: Intialized address %d\n", TAG, ctx->mb_config->dev_addr);
 
 
     // Init modbus map for this thread (device)
-
-    // Zero is a valid return value
-    uint16_t bits_num = GetBitsArrayLenght();
-    uint16_t input_bits_num = GetInputBitsArrayLenght();
-    uint16_t registers_num = GetRegistersArrayLenght();
-    uint16_t input_registers_num = GetInputRegistersArrayLenght();
-
-    ret = InitModbusMapping(&slave_map, 
-                                bits_num, 
-                                input_bits_num, 
-                                registers_num, 
-                                input_registers_num);
+    ret = InitModbusMapping(&slave_map, ctx->mb_config);
     if(ret != 0)
     {
         modbus_mapping_free(slave_map);

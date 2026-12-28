@@ -4,7 +4,7 @@
 
 #include <pthread.h>
 #include "modbus-rtu.h"
-
+#include "slave_registers_def.h"
 
 typedef struct slave_thread_param_t
 {
@@ -12,6 +12,7 @@ typedef struct slave_thread_param_t
     pthread_mutex_t mtx;
     pthread_cond_t cond_var;    // Only to sleep thread
     bool start_req;
+    mb_map_info_t* mb_config;   /**< Ptr to data parsed from .yml */
 } slave_thread_param_t;
 
 
