@@ -24,16 +24,22 @@ This tools leverages `libmodbus` version 3.2.0.
 It uses POSIX-specific libraries. Behaviour on Windows system is not tested.
 
 
+## Features
+
+* Serial communication parameters and modbus register parsed from .yml files (with libcyaml)
+
+
 ## Motivation
 
 It's common to me to work with embedded devices that handles Modbus RTU communication over RS-485, but rarely I can setup all devices needed in the bus (and often I don't have the devices at all). In this way, I can simulate everything and test the correct behaviour of the business logic, based on data exchanged on the bus.
+
 
 ## Limitations
 
 * Registers must start from 0 and must be contiguos
 * Write is not implemented ( **_WIP_** )
-* Port must be writter in the source and not from args from the shell ( **_WIP_** )
-* Data in the registers is not computed at runtime based on some specific logic, but predefined in the array setup
+* Currently supporting only 1 slave ( **_WIP_** )
+* Logging not implemented ( **_WIP_** )
 
 ## LICENSE
 See `LICENSE.md`

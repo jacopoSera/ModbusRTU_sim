@@ -13,11 +13,23 @@
 #include "../com.h"
 #include "parse_config.h"
 
+
+#define SER_CONF_FILE_NAME_STR  "serial_conf.yml"   // Fixed. Only one.
+#define DEV_PREFIX_FILE_NAME_STR "dev_"             // Whatever after
+
+
 /* Create our CYAML configuration. */
 static const cyaml_config_t config = {
 	.log_fn = cyaml_log,            /* Use the default logging function. */
 	.mem_fn = cyaml_mem,            /* Use the default memory allocator. */
 	.log_level = CYAML_LOG_WARNING, /* Logging errors and warnings only. */
+};
+
+
+static const cyaml_strval_t parity_strings[] = {
+    { "N", MB_PARITY_NONE },
+    { "E", MB_PARITY_EVEN },
+    { "O", MB_PARITY_ODD  },
 };
 
 
@@ -65,6 +77,7 @@ static const cyaml_schema_value_t register_schema = {
         register_field_schema),
 };
 
+
 static const cyaml_schema_value_t bit_schema = {
     CYAML_VALUE_MAPPING(CYAML_FLAG_DEFAULT, struct mb_bit_info_t,
         bit_field_schema),
@@ -94,23 +107,42 @@ static const cyaml_schema_field_t mb_dev_fields_schema[] = {
 };
 
 
+static const cyaml_schema_field_t serial_fields_schema[] = {
+    CYAML_FIELD_UINT("baud", CYAML_FLAG_DEFAULT,
+        struct mb_param_t, baudrate),
+    CYAML_FIELD_ENUM("parity", CYAML_FLAG_STRICT,   // Only defined strings
+        struct mb_param_t, parity, parity_strings, CYAML_ARRAY_LEN(parity_strings)),
+    CYAML_FIELD_UINT("data_bit", CYAML_FLAG_DEFAULT,
+        struct mb_param_t, data_bit),
+    CYAML_FIELD_UINT("stop_bit", CYAML_FLAG_DEFAULT,
+        struct mb_param_t, stop_bit),
+    CYAML_FIELD_STRING("port", CYAML_FLAG_DEFAULT,
+        struct mb_param_t, device_port, 1),
+    CYAML_FIELD_END
+};
 
 
+// Register .yml files
 static const cyaml_schema_value_t mb_dev_schema = {
     CYAML_VALUE_MAPPING(CYAML_FLAG_POINTER,
     struct mb_map_info_t, mb_dev_fields_schema),
 };
 
 
+// Serial config .yml file
+static const cyaml_schema_value_t serial_schema = {
+    CYAML_VALUE_MAPPING(CYAML_FLAG_POINTER,
+    struct mb_param_t, serial_fields_schema),
+};
+
 
 
 static int ParseYmlConfigFile(char file_path[], mb_map_info_t** dev_info);
-
 static void PrintMbRegInfo(const mb_reg_info_t* reg, uint16_t dim);
 static void PrintMbBitInfo(const mb_bit_info_t* reg, uint16_t dim);
 
 
-// TODO: Free ptrs when??
+
 
 
 /**
@@ -164,7 +196,7 @@ int ParseArgs(int argc, char* argv[], char path_buf[], uint16_t buf_size)
 
 
 /**
- * Look-up every .yml files in path[] and
+ * Look-up every dev_<>.yml files in path[] and
  * parses them.
  */
 int ParseConfigFiles(char base_path[], uint8_t max_devices, mb_map_info_t** dev_info)
@@ -194,9 +226,14 @@ int ParseConfigFiles(char base_path[], uint8_t max_devices, mb_map_info_t** dev_
     {
         const char *ext = strrchr(de->d_name, '.');
 
-        if (ext != NULL && strcmp(ext, ".yml") == 0)
+        /**
+         * - Must be a .yml file
+         * - Must start with "dev_" prefix
+         */
+        if (ext != NULL && strcmp(ext, ".yml") == 0 &&
+            strncmp(de->d_name, DEV_PREFIX_FILE_NAME_STR, 
+                    strlen(DEV_PREFIX_FILE_NAME_STR)-1) == 0)
         {
-            //printf("%s\n", de->d_name);
             file_cnt++;
 
             if(file_cnt <= max_devices)
@@ -276,6 +313,76 @@ static int ParseYmlConfigFile(char file_path[], mb_map_info_t** dev_info)
 }
 
 
+/**
+ * Parses serial config .yml file
+ */
+int ParseSerialConfigFile(char base_path[], mb_param_t** ser_param)
+{
+    bool found = false;
+    cyaml_err_t err;
+    struct dirent *de;  // Pointer for directory entry
+    mb_param_t* temp_ptr = NULL;
+ 
+    if(base_path == NULL || strlen(base_path) == 0 || 
+        strlen(base_path) > PATH_MAX_DIM || *ser_param != NULL)
+    {
+        fprintf(stderr, "ParseSerialConfigFile: Invalid arguments\n");
+        return -1;
+    }
+
+
+    DIR *dr = opendir(base_path);
+
+    if (dr == NULL)
+    {
+        fprintf(stderr, "ParseSerialConfigFile: Could not open current directory\n");
+        return -1;
+    }
+
+    while ((de = readdir(dr)) != NULL)
+    {
+        if(strcmp(de->d_name, SER_CONF_FILE_NAME_STR) == 0)
+        {
+            // Compose full path
+            char full_path[PATH_MAX_DIM*2] = {0};
+            strncpy(full_path, base_path, PATH_MAX_DIM);
+
+            if(strlen(de->d_name) >= PATH_MAX_DIM)
+            {
+                fprintf(stderr, "File name too long!\n");
+                return -1;
+            }
+            strcat(full_path, de->d_name);
+
+            // Parse
+            err = cyaml_load_file(full_path, &config,
+                    &serial_schema, (void **) &temp_ptr, NULL);
+            
+            if (err != CYAML_OK) 
+            {
+                fprintf(stderr, "ERROR: %s\n", cyaml_strerror(err));
+                return -1;
+            }
+
+            *ser_param = temp_ptr;
+            found = true;
+            PrintSerialParam(*ser_param);
+            break;
+        }   
+    }
+
+    if(!found)
+    {
+        fprintf(stderr, "ParseSerialConfigFile: %s not found\n", 
+                SER_CONF_FILE_NAME_STR);
+        return -1;
+    }
+        
+    return 0;
+}
+
+
+
 
 void PrintMbMapInfo(const mb_map_info_t* dev_info)
 {
@@ -333,3 +440,15 @@ static void PrintMbBitInfo(const mb_bit_info_t* bit, uint16_t dim)
     }
 }
 
+
+void PrintSerialParam(const mb_param_t* param)
+{
+#if defined(DEBUG)
+    printf("\nSerial Parameters:\n");
+    printf("port: %s\n", param->device_port);
+    printf("baud: %d\n", param->baudrate);
+    printf("parity: %c\n", param->parity);
+    printf("data_bit: %d\n", param->data_bit);
+    printf("stop_bit: %d\n", param->stop_bit);
+#endif
+}

@@ -28,13 +28,7 @@ void slave_thread_handler_0(slave_thread_param_t* ctx);
 
 
 bool clean_exit_flag = false;
-mb_param_t conn_param = {
-    .baudrate = 9600,
-    .data_bit = 8,
-    .stop_bit = 1,
-    .parity = 'N',
-    .device_port = "/dev/pts/9"
-};
+
 
 
 pthread_t slave_pool[SLAVE_NUM] = {0};
@@ -47,6 +41,7 @@ atomic_bool termination_request = false;
 
 // libcyaml will allocate those
 mb_map_info_t* mb_device_info[SLAVE_NUM] = {0};
+mb_param_t* serial_param = NULL;
 
 
 int main(int argc, char* argv[])
@@ -82,6 +77,12 @@ int main(int argc, char* argv[])
         return -1;
     }
     
+    ret = ParseSerialConfigFile(path_str, &serial_param);
+    if(ret != 0)
+    {
+        return -1;
+    }
+
 
     slave_thread_param_t slave_param = {0};
     pthread_mutex_init(&slave_param.mtx, NULL);
@@ -89,7 +90,7 @@ int main(int argc, char* argv[])
     slave_param.start_req = false;
     
 
-    ret = InitModbusSlaveNode(&slave_param.mb_ctx, &conn_param);
+    ret = InitModbusSlaveNode(&slave_param.mb_ctx, serial_param);
     if(ret != 0)
     {
         fprintf(stderr, "Intialization failed\n");
@@ -168,7 +169,6 @@ void sigint_handler(int signal)
 
 
 // TODO: Handle retvals
-// TODO: Implement support for new reg structs
 void slave_thread_handler_0(slave_thread_param_t* ctx)
 {
     const char* TAG = "Slave_Thread_0";
@@ -191,7 +191,6 @@ void slave_thread_handler_0(slave_thread_param_t* ctx)
 
     printf("%s: Receive start from main\n", TAG);
 
-    //PrintMbMapInfo(ctx->mb_config);
     // Set address for this slave
     ret = modbus_set_slave(ctx->mb_ctx, ctx->mb_config->dev_addr);
     if(ret != 0)

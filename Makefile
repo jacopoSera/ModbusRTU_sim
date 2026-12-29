@@ -2,9 +2,11 @@ BUILD_DIR=build
 SRC_DIR_MASTER=src/master
 SRC_DIR_SLAVES=src/slaves
 CC=gcc
-CC_FLAGS=-std=gnu17 -Wall -Wextra -Wconversion # TODO: Make 2 builds
+CC_FLAGS=-std=gnu17 -Wall -Wextra -Wconversion #-DDEBUG
 CC_LIB_FLAGS=$(shell pkg-config --cflags libmodbus)
 LD_LIB_FLAGS+=$(shell pkg-config --libs libmodbus) libcyaml/build/release/libcyaml.a -lyaml
+DEBUG_FLAGS=-DDEBUG # TODO: 2 builds
+RELEASE_FLAGS=
 
 TARGET_MASTER=mb_master_driver
 TARGET_SLAVES=mb_slave_simulator

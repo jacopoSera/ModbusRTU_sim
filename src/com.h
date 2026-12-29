@@ -3,13 +3,21 @@
 
 #define PATH_MAX_DIM    32
 
+typedef enum
+{
+    MB_PARITY_NONE = 'N',
+    MB_PARITY_EVEN = 'E',
+    MB_PARITY_ODD = 'O'
+} mb_parity_t;
+
+
 typedef struct mb_param_t
 {
     int baudrate;
-    char parity;
+    mb_parity_t parity;
     int data_bit;
     int stop_bit;
-    const char* device_port; 
+    char device_port[PATH_MAX_DIM]; 
 } mb_param_t;
 
 
