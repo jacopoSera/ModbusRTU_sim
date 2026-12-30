@@ -7,9 +7,25 @@ device:
   address: 2
   name: Slave 1
 
-coils: []
+coils:
+  - name: reg_0
+    addr: 0x0000
+    value: false
+    type: BOOL
+    scale: 1
 
-discrete_inputs: []
+  - name: reg_1
+    addr: 0x0001
+    value: true
+    type: BOOL
+    scale: 1
+
+discrete_inputs:
+  - name: reg_0
+    addr: 0x0000
+    value: 0x0000
+    type: BOOL
+    scale: 1
 
 holding:
   - name: reg_0
@@ -24,4 +40,9 @@ holding:
     type: U16
     scale: 1
 
-input: []
+input:
+  - name: reg_0
+    addr: 0x0000
+    value: 0x000F
+    type: U16
+    scale: 1

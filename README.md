@@ -19,7 +19,7 @@ It's written in C because... why not :P?
 
 ## Requirements
 
-This tools leverages `libmodbus` version 3.2.0.
+This tools leverages `libmodbus` version 3.2.0 and `libcyaml` version 1.4.2.
 
 It uses POSIX-specific libraries. Behaviour on Windows system is not tested.
 
@@ -27,6 +27,8 @@ It uses POSIX-specific libraries. Behaviour on Windows system is not tested.
 ## Features
 
 * Serial communication parameters and modbus register parsed from .yml files (with libcyaml)
+* Basic logging over terminal (file logging not supported)
+* Support for FC01, FC02, FC03, FC04, FC05, FC06
 
 
 ## Motivation
@@ -37,9 +39,9 @@ It's common to me to work with embedded devices that handles Modbus RTU communic
 ## Limitations
 
 * Registers must start from 0 and must be contiguos
-* Write is not implemented ( **_WIP_** )
+* Not all modbus function codes available
 * Currently supporting only 1 slave ( **_WIP_** )
-* Logging not implemented ( **_WIP_** )
+
 
 ## LICENSE
 See `LICENSE.md`

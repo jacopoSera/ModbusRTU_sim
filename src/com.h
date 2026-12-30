@@ -2,6 +2,9 @@
 #define __COM_H
 
 #define PATH_MAX_DIM    32
+#define THREAD_NAME_DIM 16
+
+#define UNUSED(x)   (void)x
 
 typedef enum
 {

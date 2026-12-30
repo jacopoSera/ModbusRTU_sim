@@ -3,4 +3,4 @@ baud: 9600
 parity: 'N'
 data_bit: 8
 stop_bit: 1
-port: "/dev/pts/6"
+port: "/dev/ttyACM0" #"/dev/pts/6"

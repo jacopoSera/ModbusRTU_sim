@@ -6,7 +6,7 @@
 #include "modbus-rtu.h"
 #include "../com.h"
 #include "slave_registers_def.h"
-
+#include "../log.h"
 
 
 /*
@@ -26,14 +26,14 @@ int InitModbusMapping(modbus_mapping_t** map, const mb_map_info_t* mb_info)
 {
     if(*map != NULL)
     {
-        fprintf(stderr, "Mapping already exists!");
+        LOG_ERR("Mapping already exists!");
         return -1;
     }
 
     if(mb_info->coil_count > BITS_MAX || mb_info->discrete_input_count > INPUT_BITS_MAX ||
         mb_info->holding_count > HOLDING_REGISTERS_MAX || mb_info->input_count > INPUT_REGISTERS_MAX)
     {
-        fprintf(stderr, "Requested registers exceeds maximum dimension!!");
+        LOG_ERR("Requested registers exceeds maximum dimension!!");
         return -1;
     }
 
@@ -41,11 +41,11 @@ int InitModbusMapping(modbus_mapping_t** map, const mb_map_info_t* mb_info)
                                 mb_info->holding_count, mb_info->input_count);
     if (*map == NULL) 
     {
-        fprintf(stderr, "Failed to allocate the mapping: %s\n", modbus_strerror(errno));
+        LOG_ERR("Failed to allocate the mapping: %s", modbus_strerror(errno));
         return -1;
     }
     
-
+    // Load default values from .yml config
     for(uint16_t i=0; i<mb_info->coil_count; i++)
     {
         (*map)->tab_bits[i] = mb_info->coil[i].value;
@@ -81,7 +81,7 @@ int InitModbusSlaveNode(modbus_t** mb_context, const mb_param_t* param)
 {
     if(*mb_context != NULL)
     {
-        fprintf(stderr, "Modbus context already initialized!\n");
+        LOG_ERR("Modbus context already initialized!");
         return -1;
     }
         
@@ -92,7 +92,7 @@ int InitModbusSlaveNode(modbus_t** mb_context, const mb_param_t* param)
                                     param->stop_bit);
     if(*mb_context ==  NULL)
     {
-        fprintf(stderr, "Modbus slave context creation failed: %s\n", 
+        LOG_ERR("Modbus slave context creation failed: %s", 
                 modbus_strerror(errno));
         
         return -1;
@@ -101,7 +101,7 @@ int InitModbusSlaveNode(modbus_t** mb_context, const mb_param_t* param)
     // 1sec timeout for simple non-blocking
     if(modbus_set_indication_timeout(*mb_context, 2, 0) != 0)
     {
-        fprintf(stderr, "Modbus slave set timeout failed: %s\n", 
+        LOG_ERR("Modbus slave set timeout failed: %s", 
                 modbus_strerror(errno));
     
         return -1;
@@ -109,7 +109,7 @@ int InitModbusSlaveNode(modbus_t** mb_context, const mb_param_t* param)
 
     if(modbus_connect(*mb_context) != 0)
     {
-        fprintf(stderr, "Connection to bus failed: %s\n", modbus_strerror(errno));
+        LOG_ERR("Connection to bus failed: %s", modbus_strerror(errno));
         return -1;
     }
 
@@ -128,11 +128,11 @@ int SlavePollReceive(modbus_t* mb_context, uint8_t* req_buf)
 
     if(ret == -1 && errno != ETIMEDOUT)
     {
-        fprintf(stderr, "%s\n", modbus_strerror(errno));
+        LOG_ERR("%s", modbus_strerror(errno));
     }
     else if(ret == 0)
     {
-        printf("Request received but lenght is zero, %s\n", modbus_strerror(errno));
+        LOG_INFO("Request received but lenght is zero, %s", modbus_strerror(errno));
     }
 
     return ret;
@@ -143,6 +143,7 @@ int SlavePollReceive(modbus_t* mb_context, uint8_t* req_buf)
 
 void PrintModbusMap(modbus_mapping_t* map)
 {
+#if defined(DEBUG)
     if(map == NULL)
     {
         return;
@@ -167,5 +168,8 @@ void PrintModbusMap(modbus_mapping_t* map)
     {
         printf("Register[%04X]: %-4.4X\n", i, map->tab_registers[i]);
     }
+#else
+    UNUSED(map);
+#endif
 }
 
