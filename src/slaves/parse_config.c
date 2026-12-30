@@ -12,6 +12,7 @@
 #include "../../libcyaml/include/cyaml/cyaml.h" // FIXME: Horror.
 #include "../com.h"
 #include "parse_config.h"
+#include "../log.h"
 
 
 #define SER_CONF_FILE_NAME_STR  "serial_conf.yml"   // Fixed. Only one.
@@ -209,7 +210,7 @@ int ParseConfigFiles(char base_path[], uint8_t max_devices, mb_map_info_t** dev_
  
     if(base_path == NULL || strlen(base_path) == 0 || strlen(base_path) > PATH_MAX_DIM || *dev_info != NULL)
     {
-        fprintf(stderr, "ParseConfigFiles: Invalid arguments\n");
+        LOG_ERR("ParseConfigFiles: Invalid arguments");
         return -1;
     }
 
@@ -218,7 +219,7 @@ int ParseConfigFiles(char base_path[], uint8_t max_devices, mb_map_info_t** dev_
 
     if (dr == NULL)
     {
-        fprintf(stderr, "Could not open current directory\n");
+        LOG_ERR("Could not open current directory");
         return -1;
     }
 
@@ -232,7 +233,7 @@ int ParseConfigFiles(char base_path[], uint8_t max_devices, mb_map_info_t** dev_
          */
         if (ext != NULL && strcmp(ext, ".yml") == 0 &&
             strncmp(de->d_name, DEV_PREFIX_FILE_NAME_STR, 
-                    strlen(DEV_PREFIX_FILE_NAME_STR)-1) == 0)
+                    strlen(DEV_PREFIX_FILE_NAME_STR)) == 0)
         {
             file_cnt++;
 
@@ -261,7 +262,7 @@ int ParseConfigFiles(char base_path[], uint8_t max_devices, mb_map_info_t** dev_
             }
             else
             {
-                printf("Max number (%d) of devices reached\n", max_devices);
+                LOG_INFO("Max number (%d) of devices reached", max_devices);
                 break;
             }
         }       
@@ -290,7 +291,7 @@ static int ParseYmlConfigFile(char file_path[], mb_map_info_t** dev_info)
 
     if(file_path == NULL)
     {
-        fprintf(stderr, "ParseYmlConfigFile: Invalid argument(s)\n");
+        LOG_ERR("ParseYmlConfigFile: Invalid argument(s)");
         return -1;
     }
         
@@ -300,7 +301,7 @@ static int ParseYmlConfigFile(char file_path[], mb_map_info_t** dev_info)
 
 	if (err != CYAML_OK) 
     {
-		fprintf(stderr, "ERROR: %s\n", cyaml_strerror(err));
+		LOG_ERR("ERROR: %s", cyaml_strerror(err));
 		return -1;
 	}
 
@@ -326,7 +327,7 @@ int ParseSerialConfigFile(char base_path[], mb_param_t** ser_param)
     if(base_path == NULL || strlen(base_path) == 0 || 
         strlen(base_path) > PATH_MAX_DIM || *ser_param != NULL)
     {
-        fprintf(stderr, "ParseSerialConfigFile: Invalid arguments\n");
+        LOG_ERR("ParseSerialConfigFile: Invalid arguments");
         return -1;
     }
 
@@ -335,7 +336,7 @@ int ParseSerialConfigFile(char base_path[], mb_param_t** ser_param)
 
     if (dr == NULL)
     {
-        fprintf(stderr, "ParseSerialConfigFile: Could not open current directory\n");
+        LOG_ERR("ParseSerialConfigFile: Could not open current directory");
         return -1;
     }
 
@@ -349,7 +350,7 @@ int ParseSerialConfigFile(char base_path[], mb_param_t** ser_param)
 
             if(strlen(de->d_name) >= PATH_MAX_DIM)
             {
-                fprintf(stderr, "File name too long!\n");
+                LOG_ERR("File name too long!");
                 return -1;
             }
             strcat(full_path, de->d_name);
@@ -360,7 +361,7 @@ int ParseSerialConfigFile(char base_path[], mb_param_t** ser_param)
             
             if (err != CYAML_OK) 
             {
-                fprintf(stderr, "ERROR: %s\n", cyaml_strerror(err));
+                LOG_ERR("ERROR: %s", cyaml_strerror(err));
                 return -1;
             }
 
@@ -373,7 +374,7 @@ int ParseSerialConfigFile(char base_path[], mb_param_t** ser_param)
 
     if(!found)
     {
-        fprintf(stderr, "ParseSerialConfigFile: %s not found\n", 
+        LOG_ERR("ParseSerialConfigFile: %s not found", 
                 SER_CONF_FILE_NAME_STR);
         return -1;
     }
@@ -405,12 +406,15 @@ void PrintMbMapInfo(const mb_map_info_t* dev_info)
     PrintMbRegInfo(&dev_info->input[0], dev_info->input_count);
 
     printf("\n");
+#else
+    UNUSED(dev_info);
 #endif
 }
 
 
 static void PrintMbRegInfo(const mb_reg_info_t* reg, uint16_t dim)
 {
+#if defined(DEBUG)
     printf("| %-10s | %-10s | %-10s | %-10s | %-10s |\n", 
         "Name", "Address", "Value", "Type", "Scale");
     printf("------------------------------------------------------------------\n");
@@ -422,11 +426,16 @@ static void PrintMbRegInfo(const mb_reg_info_t* reg, uint16_t dim)
         
         reg++;
     }
+#else
+    UNUSED(reg);
+    UNUSED(dim);
+#endif
 }
 
 
 static void PrintMbBitInfo(const mb_bit_info_t* bit, uint16_t dim)
 {
+#if defined(DEBUG)
     printf("| %-10s | %-10s | %-10s | %-10s | %-10s |\n", 
         "Name", "Address", "Value", "Type", "Scale");
     printf("------------------------------------------------------------------\n");
@@ -438,6 +447,10 @@ static void PrintMbBitInfo(const mb_bit_info_t* bit, uint16_t dim)
         
         bit++;
     }
+#else
+    UNUSED(bit);
+    UNUSED(dim);
+#endif
 }
 
 
@@ -450,5 +463,7 @@ void PrintSerialParam(const mb_param_t* param)
     printf("parity: %c\n", param->parity);
     printf("data_bit: %d\n", param->data_bit);
     printf("stop_bit: %d\n", param->stop_bit);
+#else
+    UNUSED(param);
 #endif
 }

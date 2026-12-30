@@ -49,7 +49,6 @@ int main(int argc, char* argv[])
 {
     bool cleanup_flag = false;
     int ret = -1;
-    const char* TAG = "main";
 
     // Process Setup
     struct sigaction act = {0};
@@ -61,6 +60,7 @@ int main(int argc, char* argv[])
 
     // Save start time (for logging)
     LogInit();
+    log_thread_set_name("main");
 
     /**
      * Parse cmd args:
@@ -98,7 +98,7 @@ int main(int argc, char* argv[])
     ret = InitModbusSlaveNode(&slave_param.mb_ctx, serial_param);
     if(ret != 0)
     {
-        LOG_ERR(TAG, "Intialization failed");
+        LOG_ERR("Intialization failed");
         modbus_free(slave_param.mb_ctx);
         return -1;
     }
@@ -111,7 +111,7 @@ int main(int argc, char* argv[])
         ret = pthread_create(&slave_pool[i], NULL, (void*)func[i], (void*)&slave_param);
         if(ret != 0)
         {
-            LOG_ERR(TAG, "pthread_create %d failed", i);
+            LOG_ERR("pthread_create %d failed", i);
             cleanup_flag = true;
         } 
     }
@@ -128,7 +128,7 @@ int main(int argc, char* argv[])
     slave_param.start_req = true;
     pthread_cond_broadcast(&slave_param.cond_var);
     pthread_mutex_unlock(&slave_param.mtx);
-    LOG_INFO(TAG, "Sent start to child threads");
+    LOG_INFO("Sent start to child threads");
 
     while(1)
     {
@@ -157,7 +157,7 @@ int main(int argc, char* argv[])
     }
 
 
-    LOG_INFO(TAG, "Exit request received");
+    LOG_INFO("Exit request received");
     return 0;
 }
 
@@ -176,14 +176,15 @@ void sigint_handler(int signal)
 // TODO: Handle retvals
 void slave_thread_handler_0(slave_thread_param_t* ctx)
 {
-    const char* TAG = "Task_0";
     int ret = -1;
     uint8_t req[MODBUS_MAX_ADU_LENGTH] = {0};   // Receive buffer
     modbus_mapping_t* slave_map = {0};
 
+    log_thread_set_name("Task_0");
+
     if(ctx == NULL)
     {
-        LOG_ERR(TAG, "Invalid args");
+        LOG_ERR("Invalid args");
         pthread_exit(0);
     }
         
@@ -194,17 +195,17 @@ void slave_thread_handler_0(slave_thread_param_t* ctx)
         pthread_cond_wait(&ctx->cond_var, &ctx->mtx);
     pthread_mutex_unlock(&ctx->mtx);
 
-    LOG_INFO(TAG, "Receive start from main");
+    LOG_INFO("Receive start from main");
 
     // Set address for this slave
     ret = modbus_set_slave(ctx->mb_ctx, ctx->mb_config->dev_addr);
     if(ret != 0)
     {
-        LOG_ERR(TAG, "Failed to set address, %s", modbus_strerror(errno));
+        LOG_ERR("Failed to set address, %s", modbus_strerror(errno));
         pthread_exit(0);
     }
 
-    LOG_INFO(TAG, "Intialized address %d", ctx->mb_config->dev_addr);
+    LOG_INFO("Intialized address %d", ctx->mb_config->dev_addr);
 
 
     // Init modbus map for this thread (device)
@@ -227,11 +228,11 @@ void slave_thread_handler_0(slave_thread_param_t* ctx)
             ret = modbus_reply(ctx->mb_ctx, req, req_length, slave_map);
             if(ret == -1)
             {
-                fprintf(stderr, "%s\n", modbus_strerror(errno));
+                LOG_ERR("%s", modbus_strerror(errno));
             }
             else
             {
-                LOG_INFO(TAG, "Response sent. Lenght is %d\n", ret);
+                LOG_INFO("Response sent. Lenght is %d", ret);
             }
         }
         
