@@ -16,7 +16,8 @@
 typedef enum
 {
     UNSIGNED = 0,
-    SIGNED
+    SIGNED,
+    BOOL
 } modbus_data_type_t;
 
 
@@ -31,7 +32,7 @@ typedef struct mb_reg_info_t
 {
     char name[16];
     uint16_t addr;
-    modbus_data_type_t type;    // FIXME: input is string!!
+    modbus_data_type_t type;
     float scale;
     uint16_t value;
 } mb_reg_info_t;

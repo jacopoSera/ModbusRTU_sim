@@ -45,7 +45,7 @@ int InitModbusMapping(modbus_mapping_t** map, const mb_map_info_t* mb_info)
         return -1;
     }
     
-
+    // Load default values from .yml config
     for(uint16_t i=0; i<mb_info->coil_count; i++)
     {
         (*map)->tab_bits[i] = mb_info->coil[i].value;

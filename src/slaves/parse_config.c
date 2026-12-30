@@ -13,6 +13,7 @@
 #include "../com.h"
 #include "parse_config.h"
 #include "../log.h"
+#include "../version.h"
 
 
 #define SER_CONF_FILE_NAME_STR  "serial_conf.yml"   // Fixed. Only one.
@@ -33,6 +34,12 @@ static const cyaml_strval_t parity_strings[] = {
     { "O", MB_PARITY_ODD  },
 };
 
+static const cyaml_strval_t type_strings[] = {
+    {"U16", UNSIGNED},
+    {"I16", SIGNED},
+    {"BOOL", BOOL},
+};
+
 
 static const cyaml_schema_field_t device_field_schema[] = {
     CYAML_FIELD_UINT("address", CYAML_FLAG_DEFAULT,
@@ -48,8 +55,8 @@ static const cyaml_schema_field_t register_field_schema[] = {
         struct mb_reg_info_t, name, 1),
     CYAML_FIELD_UINT("addr", CYAML_FLAG_DEFAULT,
         struct mb_reg_info_t, addr),
-    CYAML_FIELD_STRING("type", CYAML_FLAG_DEFAULT,
-        struct mb_reg_info_t, type, 1),
+    CYAML_FIELD_ENUM("type", CYAML_FLAG_STRICT,   // Only defined strings
+        struct mb_reg_info_t, type, type_strings, CYAML_ARRAY_LEN(type_strings)),
     CYAML_FIELD_FLOAT("scale", CYAML_FLAG_DEFAULT,
         struct mb_reg_info_t, scale),
     CYAML_FIELD_UINT("value", CYAML_FLAG_DEFAULT,
@@ -63,8 +70,8 @@ static const cyaml_schema_field_t bit_field_schema[] = {
         struct mb_bit_info_t, name, 1),
     CYAML_FIELD_UINT("addr", CYAML_FLAG_DEFAULT,
         struct mb_bit_info_t, addr),
-    CYAML_FIELD_STRING("type", CYAML_FLAG_DEFAULT,
-        struct mb_bit_info_t, type, 1),
+    CYAML_FIELD_ENUM("type", CYAML_FLAG_STRICT,   // Only defined strings
+        struct mb_bit_info_t, type, type_strings, CYAML_ARRAY_LEN(type_strings)),
     CYAML_FIELD_FLOAT("scale", CYAML_FLAG_DEFAULT,
         struct mb_bit_info_t, scale),
     CYAML_FIELD_BOOL("value", CYAML_FLAG_DEFAULT,
@@ -155,12 +162,15 @@ int ParseArgs(int argc, char* argv[], char path_buf[], uint16_t buf_size)
     int opt = 0;
     char* usage_str = "usage: -p <path_to_config_yamls>";
 
+    // TODO: Make it more robust. (eg. --help)
     while( (opt = getopt(argc, argv, ":p:h")) != -1)
     {
         switch(opt)
         {
             case 'h':   // help
-                printf("Modbus RTU slave simulator over USB. %s\n", usage_str);
+                printf("Modbus RTU slave simulator over USB. Version: %d.%d.%d\n", 
+                    MAJOR, MINOR, BUILD);
+                printf("%s\n", usage_str);
                 retval = -1;
                 break;
 
