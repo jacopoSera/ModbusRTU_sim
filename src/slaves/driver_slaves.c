@@ -3,7 +3,7 @@
 #define _DEFAULT_SOURCE
 
 #include <stdio.h>
-#include <errno.h>  // TODO: Implement errno
+#include <errno.h>
 #include <unistd.h>
 #include <signal.h>
 #include <stdbool.h>
@@ -14,9 +14,11 @@
 #include "slave_registers_def.h"
 #include "slave_thread_defs.h"
 #include "../com.h"
+#include "parse_config.h"
+#include "../log.h"
 
 
-#define SLAVE_NUM   1
+#define SLAVE_NUM       1
 
 
 // FIXME: N-contexts for N-slaves !!!
@@ -27,13 +29,7 @@ void slave_thread_handler_0(slave_thread_param_t* ctx);
 
 
 bool clean_exit_flag = false;
-mb_param_t conn_param = {
-    .baudrate = 9600,
-    .data_bit = 8,
-    .stop_bit = 1,
-    .parity = 'N',
-    .device_port = "/dev/pts/6"
-};
+
 
 
 pthread_t slave_pool[SLAVE_NUM] = {0};
@@ -44,10 +40,15 @@ p_func_handler func[SLAVE_NUM] = {
 
 atomic_bool termination_request = false;
 
+// libcyaml will allocate those
+mb_map_info_t* mb_device_info[SLAVE_NUM] = {0};
+mb_param_t* serial_param = NULL;
 
-int main(void)
+
+int main(int argc, char* argv[])
 {
     bool cleanup_flag = false;
+    int ret = -1;
 
     // Process Setup
     struct sigaction act = {0};
@@ -57,28 +58,60 @@ int main(void)
     sigaction(SIGINT, &act, NULL);
     // --------------------------------------- //
 
+    // Save start time (for logging)
+    LogInit();
+    log_thread_set_name("main");
+
+    /**
+     * Parse cmd args:
+     * path to yml files must be provided.
+     * n tasks will be created based on number of
+     * files found in directory 
+     * (n<=N, otherwise only N tasks will be created)
+     */
+    char path_str[PATH_MAX_DIM] = {0};
+    ret = ParseArgs(argc, argv, path_str, PATH_MAX_DIM);
+    if(ret != 0)
+    {
+        return -1;
+    }
+    
+    ret = ParseConfigFiles(path_str, SLAVE_NUM, &mb_device_info[0]);
+    if(ret != 0)
+    {
+        return -1;
+    }
+    
+    ret = ParseSerialConfigFile(path_str, &serial_param);
+    if(ret != 0)
+    {
+        return -1;
+    }
+
 
     slave_thread_param_t slave_param = {0};
     pthread_mutex_init(&slave_param.mtx, NULL);
     pthread_cond_init(&slave_param.cond_var, NULL);
     slave_param.start_req = false;
+    
 
-
-    int ret = InitModbusSlaveNode(&slave_param.mb_ctx, &conn_param);
+    ret = InitModbusSlaveNode(&slave_param.mb_ctx, serial_param);
     if(ret != 0)
     {
-        fprintf(stderr, "Intialization failed\n");
+        LOG_ERR("Intialization failed");
         modbus_free(slave_param.mb_ctx);
         return -1;
     }
-
+    
     // Modbus context must be initialized
     for(uint8_t i=0; i<SLAVE_NUM; i++)
     {
+        slave_param.mb_config = mb_device_info[i];  // Provide correct ptr to the thread.
+
         ret = pthread_create(&slave_pool[i], NULL, (void*)func[i], (void*)&slave_param);
         if(ret != 0)
         {
-            fprintf(stderr, "pthread_create %d failed\n", i);
+            LOG_ERR("pthread_create %d failed", i);
             cleanup_flag = true;
         } 
     }
@@ -95,7 +128,7 @@ int main(void)
     slave_param.start_req = true;
     pthread_cond_broadcast(&slave_param.cond_var);
     pthread_mutex_unlock(&slave_param.mtx);
-    printf("Main_Thread: Sent start\n");
+    LOG_INFO("Sent start to child threads");
 
     while(1)
     {
@@ -123,7 +156,8 @@ int main(void)
         }
     }
 
-    printf("\nExit request received\n");
+
+    LOG_INFO("Exit request received");
     return 0;
 }
 
@@ -142,15 +176,15 @@ void sigint_handler(int signal)
 // TODO: Handle retvals
 void slave_thread_handler_0(slave_thread_param_t* ctx)
 {
-    const char* TAG = "Slave_Thread_0";
-    uint8_t slave_address = 10;
     int ret = -1;
     uint8_t req[MODBUS_MAX_ADU_LENGTH] = {0};   // Receive buffer
     modbus_mapping_t* slave_map = {0};
 
+    log_thread_set_name("Task_0");
+
     if(ctx == NULL)
     {
-        fprintf(stderr, "%s: invalid args\n", TAG);
+        LOG_ERR("Invalid args");
         pthread_exit(0);
     }
         
@@ -161,35 +195,21 @@ void slave_thread_handler_0(slave_thread_param_t* ctx)
         pthread_cond_wait(&ctx->cond_var, &ctx->mtx);
     pthread_mutex_unlock(&ctx->mtx);
 
-    printf("%s: Receive start from main\n", TAG);
-
+    LOG_INFO("Receive start from main");
 
     // Set address for this slave
-    ret = modbus_set_slave(ctx->mb_ctx, slave_address);
+    ret = modbus_set_slave(ctx->mb_ctx, ctx->mb_config->dev_addr);
     if(ret != 0)
     {
-        fprintf(stderr, "%s: Failed to set address, %s\n", 
-                        TAG, modbus_strerror(errno));
-        
+        LOG_ERR("Failed to set address, %s", modbus_strerror(errno));
         pthread_exit(0);
     }
 
-    printf("%s: Intialized address %d\n", TAG, slave_address);
+    LOG_INFO("Intialized address %d", ctx->mb_config->dev_addr);
 
 
     // Init modbus map for this thread (device)
-
-    // Zero is a valid return value
-    uint16_t bits_num = GetBitsArrayLenght();
-    uint16_t input_bits_num = GetInputBitsArrayLenght();
-    uint16_t registers_num = GetRegistersArrayLenght();
-    uint16_t input_registers_num = GetInputRegistersArrayLenght();
-
-    ret = InitModbusMapping(&slave_map, 
-                                bits_num, 
-                                input_bits_num, 
-                                registers_num, 
-                                input_registers_num);
+    ret = InitModbusMapping(&slave_map, ctx->mb_config);
     if(ret != 0)
     {
         modbus_mapping_free(slave_map);
@@ -208,11 +228,11 @@ void slave_thread_handler_0(slave_thread_param_t* ctx)
             ret = modbus_reply(ctx->mb_ctx, req, req_length, slave_map);
             if(ret == -1)
             {
-                fprintf(stderr, "%s\n", modbus_strerror(errno));
+                LOG_ERR("%s", modbus_strerror(errno));
             }
             else
             {
-                printf("Response sent. Lenght is %d\n", ret);
+                LOG_INFO("Response sent. Lenght is %d", ret);
             }
         }
         

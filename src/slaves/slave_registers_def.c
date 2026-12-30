@@ -6,7 +6,7 @@
 #include "modbus-rtu.h"
 #include "../com.h"
 #include "slave_registers_def.h"
-
+#include "../log.h"
 
 
 /*
@@ -16,86 +16,54 @@
     Holding Registers (RW) - 16bit - "registers"
 */
 
-// Addresses MUST be progressive!
-// Addresses MUST start from 0!
-// Func 03, 04, 06
-u16_regs_t my_holding_registers[] =
-{   
-    // Reg, default
-    {0x0000, 0x0010, UNSIGNED},
-    {0x0001, 0x0034, UNSIGNED},
-    {0x0002, 0x00AB, UNSIGNED},
-};
-
-u16_regs_t my_input_registers[] =
-{   
-    // Reg, default
-    {0x0000, 0x0010, UNSIGNED},
-    {0x0001, 0x0034, UNSIGNED},
-    {0x0002, 0x00AB, UNSIGNED},
-};
-
-// Func 01, 02, 05
-bool_regs_t my_bits_registers[] =
-{
-    {0x0000, 0x01},
-    {0x0001, 0x01},
-    {0x0002, 0x00}
-};
-
-bool_regs_t my_input_bits_registers[] =
-{
-    {0x0000, 0x01},
-    {0x0001, 0x01},
-    {0x0002, 0x00}
-};
 
 
 
+// TODO: libmodbus first address is 0. Ok?
 // Caller should handle the error correctly (eg. freeing the ctx)
 // Input number of register should be consistent with initialized array!
-int InitModbusMapping(modbus_mapping_t** map, int nb_bits, int nb_input_bits, int nb_registers, int nb_input_registers)
+int InitModbusMapping(modbus_mapping_t** map, const mb_map_info_t* mb_info)
 {
     if(*map != NULL)
     {
-        fprintf(stderr, "Mapping already exists!");
+        LOG_ERR("Mapping already exists!");
         return -1;
     }
 
-    if(nb_bits > BITS_MAX || nb_input_bits > INPUT_BITS_MAX ||
-        nb_registers > HOLDING_REGISTERS_MAX || nb_input_registers > INPUT_REGISTERS_MAX)
+    if(mb_info->coil_count > BITS_MAX || mb_info->discrete_input_count > INPUT_BITS_MAX ||
+        mb_info->holding_count > HOLDING_REGISTERS_MAX || mb_info->input_count > INPUT_REGISTERS_MAX)
     {
-        fprintf(stderr, "Requested registers exceeds maximum dimension!!");
+        LOG_ERR("Requested registers exceeds maximum dimension!!");
         return -1;
     }
 
-    *map = modbus_mapping_new(nb_bits, nb_input_bits, nb_registers, nb_input_registers);
+    *map = modbus_mapping_new(mb_info->coil_count, mb_info->discrete_input_count, 
+                                mb_info->holding_count, mb_info->input_count);
     if (*map == NULL) 
     {
-        fprintf(stderr, "Failed to allocate the mapping: %s\n", modbus_strerror(errno));
+        LOG_ERR("Failed to allocate the mapping: %s", modbus_strerror(errno));
         return -1;
     }
     
-
-    // Set defined values into lib struct
-    for(uint16_t i=0; i<nb_bits; i++)
+    // Load default values from .yml config
+    for(uint16_t i=0; i<mb_info->coil_count; i++)
     {
-        (*map)->tab_bits[i] = my_bits_registers[i].value;
+        (*map)->tab_bits[i] = mb_info->coil[i].value;
     }
 
-    for(uint16_t i=0; i<nb_input_bits; i++)
+    for(uint16_t i=0; i<mb_info->discrete_input_count; i++)
     {
-        (*map)->tab_input_bits[i] = my_input_bits_registers[i].value;
+        (*map)->tab_input_bits[i] = mb_info->discrete_input[i].value;
     }
 
-    for(uint16_t i=0; i<nb_input_registers; i++)
+    for(uint16_t i=0; i<mb_info->holding_count; i++)
     {
-        (*map)->tab_input_registers[i] = my_input_registers[i].value;
+        (*map)->tab_registers[i] = mb_info->holding[i].value;
     }
 
-    for(uint16_t i=0; i<nb_registers; i++)
+    for(uint16_t i=0; i<mb_info->input_count; i++)
     {
-        (*map)->tab_registers[i] = my_holding_registers[i].value;
+        (*map)->tab_input_registers[i] = mb_info->input[i].value;
     }
 
 #if defined(DEBUG)
@@ -113,7 +81,7 @@ int InitModbusSlaveNode(modbus_t** mb_context, const mb_param_t* param)
 {
     if(*mb_context != NULL)
     {
-        fprintf(stderr, "Modbus context already initialized!\n");
+        LOG_ERR("Modbus context already initialized!");
         return -1;
     }
         
@@ -124,7 +92,7 @@ int InitModbusSlaveNode(modbus_t** mb_context, const mb_param_t* param)
                                     param->stop_bit);
     if(*mb_context ==  NULL)
     {
-        fprintf(stderr, "Modbus slave context creation failed: %s\n", 
+        LOG_ERR("Modbus slave context creation failed: %s", 
                 modbus_strerror(errno));
         
         return -1;
@@ -133,7 +101,7 @@ int InitModbusSlaveNode(modbus_t** mb_context, const mb_param_t* param)
     // 1sec timeout for simple non-blocking
     if(modbus_set_indication_timeout(*mb_context, 2, 0) != 0)
     {
-        fprintf(stderr, "Modbus slave set timeout failed: %s\n", 
+        LOG_ERR("Modbus slave set timeout failed: %s", 
                 modbus_strerror(errno));
     
         return -1;
@@ -141,7 +109,7 @@ int InitModbusSlaveNode(modbus_t** mb_context, const mb_param_t* param)
 
     if(modbus_connect(*mb_context) != 0)
     {
-        fprintf(stderr, "Connection to bus failed: %s\n", modbus_strerror(errno));
+        LOG_ERR("Connection to bus failed: %s", modbus_strerror(errno));
         return -1;
     }
 
@@ -160,11 +128,11 @@ int SlavePollReceive(modbus_t* mb_context, uint8_t* req_buf)
 
     if(ret == -1 && errno != ETIMEDOUT)
     {
-        fprintf(stderr, "%s\n", modbus_strerror(errno));
+        LOG_ERR("%s", modbus_strerror(errno));
     }
     else if(ret == 0)
     {
-        printf("Request received but lenght is zero, %s\n", modbus_strerror(errno));
+        LOG_INFO("Request received but lenght is zero, %s", modbus_strerror(errno));
     }
 
     return ret;
@@ -175,6 +143,7 @@ int SlavePollReceive(modbus_t* mb_context, uint8_t* req_buf)
 
 void PrintModbusMap(modbus_mapping_t* map)
 {
+#if defined(DEBUG)
     if(map == NULL)
     {
         return;
@@ -192,50 +161,15 @@ void PrintModbusMap(modbus_mapping_t* map)
 
     for(uint16_t i=0; i<map->nb_input_registers; i++)
     {
-        printf("InputRegister[%04X]: %-d\n", i, map->tab_input_registers[i]);
+        printf("InputRegister[%04X]: %-4.4X\n", i, map->tab_input_registers[i]);
     }
 
     for(uint16_t i=0; i<map->nb_registers; i++)
     {
-        printf("Register[%04X]: %-d\n", i, map->tab_registers[i]);
+        printf("Register[%04X]: %-4.4X\n", i, map->tab_registers[i]);
     }
-}
-
-
-// TODO: More control on data
-uint16_t GetBitsArrayLenght()
-{
-    uint16_t ret = 0;
-
-    ret = sizeof(my_bits_registers) / sizeof(bool_regs_t);
-
-    return ret;
-}
-
-uint16_t GetInputBitsArrayLenght()
-{
-    uint16_t ret = 0;
-
-    ret = sizeof(my_input_bits_registers) / sizeof(bool_regs_t);
-
-    return ret;
-}
-
-uint16_t GetRegistersArrayLenght()
-{
-    uint16_t ret = 0;
-
-    ret = sizeof(my_holding_registers) / sizeof(u16_regs_t);
-
-    return ret;
-}
-
-uint16_t GetInputRegistersArrayLenght()
-{
-    uint16_t ret = 0;
-
-    ret = sizeof(my_input_registers) / sizeof(u16_regs_t);
-
-    return ret;
+#else
+    UNUSED(map);
+#endif
 }
 

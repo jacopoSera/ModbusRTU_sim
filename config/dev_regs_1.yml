@@ -1,0 +1,48 @@
+---
+# Limitations:
+# - little endian only
+# - type: uint16_t - int16_t - bool  
+# - scale: 0.1 - 1 - 10
+device:
+  address: 2
+  name: Slave 1
+
+coils:
+  - name: reg_0
+    addr: 0x0000
+    value: false
+    type: BOOL
+    scale: 1
+
+  - name: reg_1
+    addr: 0x0001
+    value: true
+    type: BOOL
+    scale: 1
+
+discrete_inputs:
+  - name: reg_0
+    addr: 0x0000
+    value: 0x0000
+    type: BOOL
+    scale: 1
+
+holding:
+  - name: reg_0
+    addr: 0x0000
+    value: 0x00AA
+    type: U16
+    scale: 1
+
+  - name: reg_1
+    addr: 0x0001
+    value: 0x00BB
+    type: U16
+    scale: 1
+
+input:
+  - name: reg_0
+    addr: 0x0000
+    value: 0x000F
+    type: U16
+    scale: 1

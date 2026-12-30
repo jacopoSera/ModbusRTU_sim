@@ -1,6 +1,7 @@
 #ifndef __SLAVE_REGISTERS_DEF_H
 #define __SLAVE_REGISTERS_DEF_H
 
+#include <stdbool.h>
 #include "modbus-rtu.h"
 #include "../com.h"
 
@@ -15,22 +16,9 @@
 typedef enum
 {
     UNSIGNED = 0,
-    SIGNED
+    SIGNED,
+    BOOL
 } modbus_data_type_t;
-
-typedef struct u16_regs_t
-{
-    uint16_t reg;
-    uint16_t value;
-    modbus_data_type_t type;
-} u16_regs_t;
-
-
-typedef struct bool_regs_t
-{
-    uint16_t reg;
-    uint8_t value;
-} bool_regs_t;
 
 
 typedef struct modbus_slave_t
@@ -40,17 +28,54 @@ typedef struct modbus_slave_t
 } modbus_slave_t;
 
 
+typedef struct mb_reg_info_t
+{
+    char name[16];
+    uint16_t addr;
+    modbus_data_type_t type;
+    float scale;
+    uint16_t value;
+} mb_reg_info_t;
 
-int InitModbusMapping(modbus_mapping_t** map, int nb_bits, int nb_input_bits, int nb_registers, int nb_input_registers);
+
+typedef struct mb_bit_info_t
+{
+    char name[16];
+    uint16_t addr;
+    modbus_data_type_t type;
+    float scale;
+    bool value;
+} mb_bit_info_t;
+
+
+/**
+ * @brief Used to store config info and values.
+ */
+typedef struct mb_map_info_t
+{
+    char name[16];
+    uint8_t dev_addr;                               /**< Address of slave device */
+    mb_bit_info_t coil[BITS_MAX];
+    uint8_t coil_count;                             // Needed by libcyaml
+    mb_bit_info_t discrete_input[INPUT_BITS_MAX];
+    uint8_t discrete_input_count;                   // Needed by libcyaml
+    mb_reg_info_t holding[HOLDING_REGISTERS_MAX];
+    uint8_t holding_count;                          // Needed by libcyaml
+    mb_reg_info_t input[INPUT_REGISTERS_MAX];
+    uint8_t input_count;                            // Needed by libcyaml
+} mb_map_info_t;
+
+
+
+
+
+
+int InitModbusMapping(modbus_mapping_t** map, const mb_map_info_t* mb_info);
 void Cleanup(modbus_t* ctx[], size_t dim);
 int InitModbusSlaveNode(modbus_t** mb_context, const mb_param_t* param);
 int SlavePollReceive(modbus_t* mb_context, uint8_t* req_buf);
 void PrintModbusMap(modbus_mapping_t* map);
 
-uint16_t GetBitsArrayLenght();
-uint16_t GetInputBitsArrayLenght();
-uint16_t GetRegistersArrayLenght();
-uint16_t GetInputRegistersArrayLenght();
 
 
 
